@@ -1,0 +1,123 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start",
+      "type": "n8n-nodes-base.start",
+      "typeVersion": 1,
+      "position": [
+        1590,
+        740
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM sales;\n",
+        "additionalFields": {}
+      },
+      "name": "Postgres",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        1810,
+        760
+      ],
+      "credentials": {
+        "postgres": "Local Postgres"
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const items = $items();\n\nlet total = items.length;\nlet missing = 0;\nlet negative = 0;\nlet hugePrice = 0;\n\nfor (const item of items) {\n  const row = item.json;\n\n  if (row.quantity == null) missing++;\n  if (row.quantity < 0) negative++;\n  if (row.price > 1000) hugePrice++;\n}\n\nreturn [\n  {\n    json: {\n      total_rows: total,\n      missing_quantity: missing,\n      negative_quantity: negative,\n      crazy_price: hugePrice,\n      error_rate: (missing + negative + hugePrice) / Math.max(total, 1)\n    }\n  }\n];\n"
+      },
+      "name": "Function",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        2010,
+        790
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "CREATE TABLE IF NOT EXISTS quality_report (\n    id SERIAL PRIMARY KEY,\n    created_at TIMESTAMP DEFAULT NOW(),\n    total_rows INT,\n    missing_quantity INT,\n    negative_quantity INT,\n    crazy_price INT,\n    error_rate NUMERIC(10,4)\n);\n",
+        "additionalFields": {}
+      },
+      "name": "Postgres1",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        2180,
+        710
+      ],
+      "credentials": {
+        "postgres": "Local Postgres"
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=INSERT INTO quality_report (\n  total_rows,\n  missing_quantity,\n  negative_quantity,\n  crazy_price,\n  error_rate\n)\nVALUES (\n  {{ $json.total_rows }},\n  {{ $json.missing_quantity }},\n  {{ $json.negative_quantity }},\n  {{ $json.crazy_price }},\n  {{ $json.error_rate }}\n)\nRETURNING *;",
+        "additionalFields": {
+          "mode": "multiple"
+        }
+      },
+      "name": "Postgres2",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 1,
+      "position": [
+        2450,
+        770
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": "Local Postgres"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres": {
+      "main": [
+        [
+          {
+            "node": "Function",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Function": {
+      "main": [
+        [
+          {
+            "node": "Postgres2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {}
+}
